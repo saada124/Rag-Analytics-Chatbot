@@ -1,444 +1,262 @@
-# 🤖 Vilabot
+# 🤖 VilaBot
 
-> A business intelligence chatbot combining Retrieval-Augmented Generation (RAG) with structured data analytics. Built with FastAPI, LangChain, and Streamlit.
+VilaBot is a friendly smart assistant that helps you get answers from your **documents** and **spreadsheets** just by asking normal questions in plain language.
 
-![Version](https://img.shields.io/badge/version-2.8.0-blue?style=flat-square)
+Instead of opening many PDF files or building formulas in Excel, you simply type a question in the chat. VilaBot reads the right files, calculates the right numbers, and replies with a clear answer (in French) plus where the information came from.
+
+![Version](https://img.shields.io/badge/version-2.8.1-blue?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.8%2B-blue?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
-![Last Updated](https://img.shields.io/badge/updated-June%202026-lightgrey?style=flat-square)
 
 ---
 
-## 📋 Table of Contents
+## 📸 Screenshot
 
-- [Overview](#overview)
-- [✨ Features](#-features)
-- [🏗️ Architecture](#️-architecture)
-- [🛠️ Tech Stack](#️-tech-stack)
-- [🚀 Getting Started](#-getting-started)
-- [⚙️ Configuration](#️-configuration)
-- [💬 Usage](#-usage)
-- [📡 API Reference](#-api-reference)
-- [📁 Project Structure](#-project-structure)
-- [🆕 What's New](#-whats-new-in-v280)
-- [🗺️ Roadmap](#️-roadmap)
-- [🤝 Contributing](#-contributing)
-- [📄 License](#-license)
+The VilaBot chat screen with the sidebar showing system status, indexed documents in the Knowledge Base, and a full demo conversation combining document search, a sortable sales table, and source citations.
+
+![VilaBot Main Chat Interface](screenshots/frontend-home.png)
 
 ---
 
-## Overview
+## What Can VilaBot Do?
 
-Vilavi Chatbot enables natural language querying over both unstructured documents and structured data. It automatically routes questions to the right engine — semantic document search, pandas-powered analytics, or a hybrid of both — and returns answers in French with inline source citations.
-
----
-
-## ✨ Features
-
-### 📄 Document Intelligence (RAG)
-
-| Capability             | Details                                                    |
-| ---------------------- | ---------------------------------------------------------- |
-| Multi-format ingestion | PDF, DOCX, and TXT files                                   |
-| Semantic search        | ChromaDB vector database with multilingual E5 embeddings   |
-| Intelligent reranking  | BGE reranker for improved relevance scoring                |
-| Contextual compression | Refines retrieved chunks for higher precision              |
-| Query condensation     | Resolves pronouns and references from conversation history |
-| Source citations       | Every factual claim backed by an inline citation           |
-| Language               | All responses generated in French 🇫🇷                     |
-
-### 📊 Analytics Engine
-
-| Capability                   | Details                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
-| Structured data processing   | Ingests CSV and Excel files                                                              |
-| LLM-generated Pandas code    | Translates natural language into data queries                                            |
-| Schema-aware                 | Understands column names, data types, and relationships                                  |
-| Auto error correction        | Retries failed queries with corrected code (up to 3 attempts)                            |
-| Computes on the full dataset | Aggregations run over every row with Pandas — never from a sample preview                |
-| Sandboxed execution          | LLM-generated code is AST-validated (no imports, dunders, eval/exec/open) before running |
-| Robust CSV parsing           | Auto-detects delimiters (`;`, `,`, tab, `                                                |
-| Detailed answers             | Grounded, bullet-point summaries per requested metric, plus a structured results table   |
-| Data normalization           | Fast column cleaning, explicit-format date parsing, type conversion                      |
-| Smart keyword search         | Intelligently searches across multiple text columns                                      |
-
-### 🧠 Intelligent Routing
-
-| Capability                | Details                                                                                 |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| Query classification      | Auto-routes to RAG, Analytics, or Hybrid mode                                           |
-| Parallel hybrid execution | Analytics and RAG retrieval run simultaneously                                          |
-| Semantic caching          | Caches similar queries at 98% similarity threshold                                      |
-| Per-session memory        | Isolated conversation history per browser session (cookie-based)                        |
-| Grounded responses        | Figures come only from computed/retrieved data — no fabricated or "hypothetical" values |
-
-### 🎨 Frontend
-
-| Capability       | Details                                          |
-| ---------------- | ------------------------------------------------ |
-| Modern UI        | Glassmorphism design with gradient backgrounds   |
-| Real-time chat   | Message history with expandable source citations |
-| Data tables      | Interactive display for analytics results        |
-| Health indicator | Live backend connection status                   |
-| Memory reset     | Clear conversation history with one click        |
+- **Answer questions from documents** — Upload PDF, Word (`.docx`), or text (`.txt`) files and ask about policies, guides, warranties, and more. Every answer shows which document it came from.
+- **Analyze spreadsheets** — Add CSV or Excel files and ask for totals, averages, lists, or comparisons. VilaBot runs calculations on the **whole file**, not just a small sample, so the numbers are accurate.
+- **Combine both at once** — Ask a question that needs both a document and a spreadsheet (for example, asking about a return policy *and* how many returns happened).
+- **Remember the conversation** — Each browser session keeps its own short chat history, so you can ask follow-up questions naturally.
+- **Clear your chat in one click** — Use the **Clear Chat History** button in the sidebar to start fresh anytime.
 
 ---
 
-## 🏗️ Architecture
+## How It Works (In Simple Terms)
 
-How a user query flows through the system:
+VilaBot has two parts:
+
+1. **The Chat Screen (Frontend)** — The web page you see and type into. Built with **Streamlit**.
+2. **The Brain (Backend)** — Runs behind the scenes to read your files, understand your question, and send back the answer. Built with **FastAPI**.
+
+When you ask a question:
 
 ```
-                         ┌─────────────────────────────────────┐
-                         │         Streamlit Frontend           │
-                         │  Chat UI · Source viewer · Tables    │
-                         └──────────────────┬──────────────────┘
-                                            │ POST /chat
-                         ┌──────────────────▼──────────────────┐
-                         │           FastAPI Backend            │
-                         │                                      │
-                         │   ┌────────────────────────────┐    │
-                         │   │     Semantic Cache (98%)    │    │
-                         │   └──────────────┬─────────────┘    │
-                         │                  │ cache miss        │
-                         │   ┌──────────────▼─────────────┐    │
-                         │   │       Query Router          │    │
-                         │   └───────┬──────────┬──────────┘    │
-                         │           │          │               │
-                         │    ┌──────▼──┐  ┌───▼──────┐        │
-                         │    │   RAG   │  │Analytics │        │
-                         │    │ Pipeline│  │ Engine   │        │
-                         │    └──────┬──┘  └───┬──────┘        │
-                         │           │          │               │
-                         │    ┌──────▼──┐  ┌───▼──────┐        │
-                         │    │ChromaDB │  │  Pandas  │        │
-                         │    │Vectors  │  │  + CSV   │        │
-                         │    └─────────┘  └──────────┘        │
-                         │                                      │
-                         │         OpenRouter LLM               │
-                         │       (GPT-4o-mini default)          │
-                         └──────────────────────────────────────┘
-```
-
-### Query routing logic
-
-```
-User query
-    │
-    ├─── Contains data keywords? ──► Analytics Engine
-    │         (sales, count, total…)       │
-    │                                      │
-    ├─── Contains doc keywords?  ──► RAG Pipeline
-    │         (policy, terms, explain…)    │
-    │                                      │
-    └─── Both?  ─────────────────► Hybrid (parallel)
-                                           │
-                                    Merge & respond
+You type a question
+        │
+        ▼
+  Chat Screen (Frontend)
+        │
+        ▼
+    The Brain (Backend)
+        │
+        ├── Question about text/policies?  ──► Searches your documents (PDF, Word, TXT)
+        ├── Question about numbers/lists?  ──► Calculates from your spreadsheets (CSV, Excel)
+        └── Question about both?           ──► Does both at the same time
+        │
+        ▼
+Sends back a clear answer + sources + data table
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## Quick Start
 
-```
-┌─────────────────────────────────────────────────────┐
-│                     Frontend                        │
-│          Streamlit · Requests · Pandas              │
-├─────────────────────────────────────────────────────┤
-│                      API Layer                      │
-│                FastAPI (async REST)                 │
-├──────────────────────┬──────────────────────────────┤
-│     RAG Pipeline     │       Analytics Engine       │
-│  LangChain           │  Pandas · NumPy              │
-│  ChromaDB            │  LLM code generation         │
-│  E5 Embeddings       │  Auto error correction       │
-│  BGE Reranker        │                              │
-├──────────────────────┴──────────────────────────────┤
-│                     Models                          │
-│  LLM: OpenRouter (GPT-4o-mini)                      │
-│  Embeddings: intfloat/multilingual-e5-large         │
-│  Reranker:   BAAI/bge-reranker-base                 │
-└─────────────────────────────────────────────────────┘
-```
+### What You Need
 
----
+- **Python 3.8 or newer** installed on your computer
+- An **OpenRouter API key** (only needed if you also run the backend)
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Python 3.8+
-- `pip`
-- An [OpenRouter](https://openrouter.ai) API key
-
-### Step 1 — Clone the repository
+### 1. Download the Project
 
 ```bash
-git clone <repository-url>
-cd chatbot2
+git clone https://github.com/saada124/Rag-Analytics-Chatbot.git
+cd Rag-Analytics-Chatbot
 ```
 
-### Step 2 — Set up the backend
+### 2. Run the Chat Screen (Frontend Only)
+
+You can open and preview the chat interface by itself in two commands:
+
+```bash
+pip install -r frontend_streamlit/requirements.txt
+streamlit run frontend_streamlit/app.py
+```
+
+Then open your browser at **http://localhost:8501**.
+
+> **Note:** If you only run the frontend, the sidebar will show **Backend Disconnected**. That is normal until you start the backend server below.
+
+### 3. Run the Brain (Backend) — Optional
+
+If you want VilaBot to actually answer questions:
 
 ```bash
 cd backend
 python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+venv\Scripts\activate          # On Mac/Linux use: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file in the `backend/` directory:
+Create a file named `.env` inside the `backend/` folder and add your API key:
 
 ```env
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 MODEL_NAME=openai/gpt-4o-mini
-CHUNK_SIZE=1000
-CHUNK_OVERLAP=200
-TOP_K=20
-TOP_N=5
 ```
 
-Place your data files in the correct directories:
+Put your files in the right folders:
 
-```
-backend/data/
-├── 📁 documents/
-│   ├── 📂 pdf/          ← PDF files
-│   ├── 📂 docx/         ← Word documents
-│   └── 📂 txt/          ← Plain text files
-└── 📁 csv/              ← CSV or Excel files for analytics
-```
+- **PDF files:** `backend/data/documents/pdf/`
+- **Word files:** `backend/data/documents/docx/`
+- **Text files:** `backend/data/documents/txt/`
+- **CSV or Excel files:** `backend/data/csv/`
 
-Run ingestion, then start the server:
+Load your files and start the backend:
 
 ```bash
 python ingest.py
 python app.py
-# ✅ Backend running at http://0.0.0.0:8000
 ```
 
-### Step 3 — Set up the frontend
+The backend will run at **http://localhost:8000**, and the sidebar on the chat screen will switch to **Connected to Backend**.
 
-```bash
-cd ../frontend_streamlit
-pip install -r requirements.txt
+---
 
-export API_URL=http://127.0.0.1:8000   # Windows: set API_URL=...
-streamlit run app.py
-# ✅ Frontend running at http://localhost:8501
+## Usage
+
+**About your documents:**
+- *"What are the warranty terms?"*
+- *"Explain the return policy."*
+- *"What payment options are available?"*
+
+**About your spreadsheets:**
+- *"Show total sales by region."*
+- *"List all customers who signed up in 2023."*
+- *"What is the average order value?"*
+
+**About both at the same time:**
+- *"What is the return policy, and how many returns happened last month?"*
+
+---
+
+## Simple Settings (Optional)
+
+Most settings work great out of the box. If you want to change them, add them to `backend/.env`:
+
+| Setting | Default | What It Means (In Plain English) |
+| --- | --- | --- |
+| `MODEL_NAME` | `openai/gpt-4o-mini` | Which AI model writes the answers |
+| `CHUNK_SIZE` | `1000` | How big each piece of a document is when VilaBot reads it |
+| `CHUNK_OVERLAP` | `200` | How much text overlaps between two pieces so nothing gets cut off |
+| `TOP_K` | `20` | How many document pieces VilaBot checks first |
+| `TOP_N` | `5` | How many of the best pieces VilaBot uses to write the answer |
+| `MEMORY_SIZE` | `5` | How many recent messages VilaBot remembers in the chat |
+
+---
+
+## Project Folders
+
+```text
+Rag-Analytics-Chatbot/
+├── frontend_streamlit/   # The chat screen web app (Streamlit)
+│   ├── app.py            # Main frontend code
+│   └── requirements.txt  # Packages needed for the frontend
+├── backend/              # The brain that searches files & runs calculations
+│   ├── app.py            # Starts the backend server
+│   ├── config.py         # Settings and folder paths
+│   ├── ingest.py         # Reads and saves your documents and spreadsheets
+│   ├── rag.py            # Searches your documents for answers
+│   ├── analytics.py      # Calculates numbers from your spreadsheets
+│   ├── router.py         # Decides whether to check documents, spreadsheets, or both
+│   ├── session.py        # Keeps each user's chat history separate
+│   ├── models.py         # Loads the AI helper models
+│   └── data/             # Where you put your PDF, Word, TXT, and CSV files
+├── screenshots/          # Screenshots shown in this README
+└── README.md             # This guide
 ```
 
 ---
 
-## ⚙️ Configuration
+## Backend Endpoints (For Developers)
 
-Key parameters in `backend/config.py`. All can be overridden via `.env`.
+If you want to connect another app to the backend:
 
-| Parameter             | Default | Description                                                |
-| --------------------- | ------- | ---------------------------------------------------------- |
-| `CHUNK_SIZE`          | `1000`  | Token size for document chunks                             |
-| `CHUNK_OVERLAP`       | `200`   | Overlap between adjacent chunks                            |
-| `VECTOR_SEARCH_TOP_K` | `20`    | Documents retrieved before reranking                       |
-| `RERANKER_TOP_K`      | `5`     | Documents retained after reranking                         |
-| `MEMORY_SIZE`         | `5`     | Conversation turns (user+assistant pairs) held per session |
-| `MAX_CONTEXT_CHARS`   | `12000` | Max characters of retrieved context sent to the LLM        |
-| `MIN_CHUNK_CHARS`     | `20`    | Minimum characters for a chunk to be indexed               |
-
-### How chunk parameters affect quality
-
-```
- CHUNK_SIZE  ──────────────────────────────────────────────►
-
- Small (500)   │ Fast · cheap · may lose context
-               │
- Medium (1000) │ ✅ Recommended default — balanced precision
-               │
- Large (2000)  │ Rich context · slower · higher cost
-
- CHUNK_OVERLAP ──────────────────────────────────────────────►
-
- Low (50)    │ Faster ingestion · may miss boundary content
- High (300)  │ ✅ Better continuity · larger index size
-```
+| Action | Address | What It Does |
+| --- | --- | --- |
+| `GET` | `/health` | Checks if the backend is running and counts indexed documents |
+| `POST` | `/chat` | Sends a user message and gets back an answer |
+| `POST` | `/ingest` | Re-reads all documents and spreadsheets in the `data/` folder |
+| `POST` | `/clear-memory` | Clears the current chat history |
 
 ---
 
-## 💬 Usage
+## Latest Changes
 
-### Document search 📄
+What's new in **v2.8.1**:
 
-```
-"What are the warranty terms?"
-"Explain the return policy."
-"What payment options are available?"
-```
+### Better Accuracy & Answers
+- **Full spreadsheet calculations** — Numbers are now calculated using the **entire spreadsheet**, not just a small 5-row preview.
+- **No made-up numbers** — Answers only use real numbers found in your documents or calculated from your spreadsheets.
+- **Clearer replies** — Multi-part questions come back with a bold title, bullet points for each item, and a clean results table.
+- **Better CSV support** — Automatically detects column separators (`,`, `;`, tab, `|`) and handles European decimal commas.
 
-### Data analytics 📊
+### Safer & More Stable
+- **Safe spreadsheet calculations** — Any code the AI creates to analyze your data is checked first so it cannot touch system files or run unsafe commands.
+- **Private chat memory per session** — Each browser session keeps its own separate chat history using cookies.
+- **Cleaner server reloads** — Development mode ignores data, cache, and database files so heavy models only load once.
 
-```
-"Show total sales by region."
-"List all customers who signed up in 2023."
-"What is the average order value?"
-```
+### Easier to Use & Faster
+- **Better logs** — Uses clean, timestamped log messages instead of plain print statements.
+- **Faster startup** — Dates are read faster without slow guessing or extra warnings.
 
-### Hybrid queries 🔀
-
-```
-"What is the return policy, and how many returns were processed last month?"
-"Show me the warranty terms alongside related claim statistics."
-```
+> **Tip:** After updating, run `python ingest.py` (or `POST /ingest`) so your spreadsheet summaries are rebuilt cleanly.
 
 ---
 
-## 📡 API Reference
+## Roadmap
 
-### Endpoints at a glance
+### Coming Soon (Short-Term)
+- [x] Separate chat memory for each browser session *(v2.8.0)*
+- [ ] User login (accounts / API keys)
+- [ ] Time and row limits for spreadsheet calculations
+- [ ] Upload documents directly from the chat screen
+- [ ] Charts and graphs for spreadsheet answers
+- [ ] Request limits to protect the server
+- [ ] Docker setup and automated testing/deployment
 
-| Method | Endpoint        | Description                           |
-| ------ | --------------- | ------------------------------------- |
-| `GET`  | `/health`       | System status and document count      |
-| `POST` | `/chat`         | Send a message and receive a response |
-| `POST` | `/ingest`       | Trigger document re-indexing          |
-| `POST` | `/clear-memory` | Reset conversation history            |
+### Next Up (Medium-Term)
+- [ ] Combined keyword and meaning-based search
+- [ ] Document version history
+- [ ] Live streaming answers (text appears as it is written)
+- [ ] User feedback to improve answer quality
+- [ ] Connections to other tools (webhooks)
 
-### `GET /health`
-
-```bash
-curl http://localhost:8000/health
-```
-
-### `POST /chat`
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message": "What are the warranty terms?"}'
-```
-
-### `POST /ingest`
-
-```bash
-curl -X POST http://localhost:8000/ingest
-```
-
-### `POST /clear-memory`
-
-```bash
-curl -X POST http://localhost:8000/clear-memory
-```
+### Future Ideas (Long-Term)
+- [ ] Support for images, audio, and video
+- [ ] More advanced document search methods
+- [ ] Custom AI model tuning for specific topics
+- [ ] Scaling to handle many users at once
+- [ ] Plugin system for extra features
 
 ---
 
-## 📁 Project Structure
+## Quick Troubleshooting
 
-```
-chatbot2/
-├── 📦 backend/
-│   ├── app.py              # FastAPI application entry point
-│   ├── config.py           # Configuration and environment variables
-│   ├── rag.py              # RAG pipeline implementation
-│   ├── analytics.py        # Analytics engine
-│   ├── router.py           # Query routing logic
-│   ├── session.py          # Per-session conversation memory (cookie-based)
-│   ├── ingest.py           # Document & structured-data ingestion script
-│   ├── models.py           # ML model loading and utilities
-│   ├── requirements.txt
-│   ├── 📂 data/
-│   │   ├── documents/      # Unstructured document storage
-│   │   │   ├── pdf/
-│   │   │   ├── docx/
-│   │   │   └── txt/
-│   │   └── csv/            # Structured data for analytics
-│   └── 🗄️ chroma_db/       # Persisted vector database
-├── 🎨 frontend_streamlit/
-│   ├── app.py              # Streamlit UI
-│   └── requirements.txt
-└── README.md
-```
+- **Sidebar says `Backend Disconnected`** — Make sure the backend server is running at `http://127.0.0.1:8000` (or set the `API_URL` environment variable to point to the right address).
+- **Updated files don't show up in answers** — Run `python ingest.py` inside `backend/` after adding or changing documents or spreadsheets.
+- **Safety note** — When VilaBot calculates numbers from a spreadsheet, the code it creates is checked first so it cannot access your system files or run unsafe commands.
 
 ---
 
-## 🆕 What's New in v2.8.1
+## License
 
-### Reliability & correctness
+This project is open source under the **MIT License**. See the [LICENSE](LICENSE) file for details.
 
-- **Accurate analytics** — analytical questions now compute over the **entire dataset** with Pandas. The old behavior embedded a 5-row preview into the vector store, which let the model answer from a tiny sample and invent totals; structured summaries are now **schema-only**.
-- **No fabricated figures** — RAG, Hybrid, and Analytics prompts are grounded: numbers come only from retrieved/computed data, never "hypothetical" estimates.
-- **Detailed, grounded answers** — multi-part analytics questions return a bold title + bullet points per requested metric, alongside a structured results table.
-- **Robust CSV ingestion** — delimiter auto-detection (`;`, `,`, tab, `|`) and European decimal-comma handling fix mis-parsed single-column files.
+## Feedback & Issues
 
-### Security & stability
-
-- **Sandboxed code execution** — LLM-generated Pandas code is AST-validated (no imports, dunder access, or `eval`/`exec`/`open`) and run with a minimal builtins set.
-- **Cookie-based sessions** — conversation memory is isolated per browser session via a `session_id` cookie (`session.py`).
-- **No more reload loops / double model loading** — dev autoreload excludes data, cache, and DB artifacts so heavy models load once.
-
-### Quality of life
-
-- **Structured logging** — all modules now use Python's `logging` (levelled, timestamped) instead of `print()`.
-- **Faster startup** — date columns parse with a detected explicit format instead of slow per-element inference (no more `dateutil` warnings).
-
-> ⚠️ After upgrading, run `POST /ingest` (or `python ingest.py`) to rebuild structured summaries as schema-only — existing previews persist in Chroma until re-indexed.
-
----
-
-## 🗺️ Roadmap
-
-### 🟢 Short-term
-
-- [x] Per-session conversation memory (cookie-based) ✅ *v2.8.0*
-- [ ] User authentication (login / API keys)
-- [ ] Execution timeout & row caps for the analytics sandbox
-- [ ] Real-time document upload through the UI
-- [ ] Charts and graphs for analytics results
-- [ ] API rate limiting for production
-- [ ] Docker images and CI/CD pipeline
-
-### 🟡 Medium-term
-
-- [ ] Hybrid keyword + semantic search
-- [ ] Document versioning
-- [ ] Response streaming for better UX
-- [ ] User feedback collection for response quality improvement
-- [ ] Webhook integrations for external systems
-
-### 🔵 Long-term
-
-- [ ] Multi-modal support (images, audio, video)
-- [ ] Advanced RAG techniques (graph RAG, hierarchical RAG)
-- [ ] Domain-specific model fine-tuning
-- [ ] Horizontal scaling for large deployments
-- [ ] Plugin system for third-party extensions
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please open an issue first to discuss what you'd like to change, then submit a pull request.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes (`git commit -m 'Add my feature'`)
-4. Push to the branch (`git push origin feature/my-feature`)
-5. Open a pull request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License. See `LICENSE` for details.
-
----
-
-## 🆘 Support
-
-For questions or bug reports, please [open an issue](../../issues) in the repository.
+Found a bug or have an idea to make VilaBot better? Open an issue or submit a pull request on GitHub!
 
 ---
 
 <div align="center">
 
-Made with ❤️ · **Version 2.8.1** · Last updated 13 June 2026
+Made with ❤️ · **VilaBot v2.8.1**
 
 </div>
